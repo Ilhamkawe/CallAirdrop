@@ -13,34 +13,27 @@ jobs:
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
-    - name: Setup .NET Framework
-      uses: microsoft/setup-dotnet@v3
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: '4.8'
+        dotnet-version: '8.0.x'
 
-    - name: Setup MSBuild
-      uses: microsoft/setup-msbuild@v1.1
-
-    - name: Download Assembly-CSharp.dll
+    - name: Create temporal directory
       run: |
-        # Create temporal directory
         New-Item -ItemType Directory -Force -Path "CallAirDrop/temporal"
-        
-        # Note: You need to provide Assembly-CSharp.dll manually
-        # This step will fail if file doesn't exist, but workflow will continue
-        # You can upload it as a GitHub secret or artifact from another workflow
         Write-Host "Note: Assembly-CSharp.dll must be manually added to CallAirDrop/temporal/"
         Write-Host "You can download it from Unturned installation: Unturned_Data/Managed/Assembly-CSharp.dll"
+        Write-Host "For CI/CD, you can skip this step if Assembly-CSharp.dll is not available"
 
     - name: Restore NuGet packages
       run: dotnet restore CallAirDrop/CallAirDrop.csproj
-      working-directory: .
+      continue-on-error: true
 
     - name: Build plugin
       run: |
-        msbuild CallAirDrop/CallAirDrop.csproj /p:Configuration=Release /p:Platform="Any CPU" /t:Build /m
+        dotnet build CallAirDrop/CallAirDrop.csproj --configuration Release --no-restore
       continue-on-error: false
 
     - name: Create artifacts directory
@@ -49,16 +42,28 @@ jobs:
 
     - name: Copy DLL to artifacts
       run: |
-        Copy-Item "CallAirDrop/bin/Release/net48/CallAirDrop.dll" -Destination "artifacts/CallAirDrop.dll" -ErrorAction SilentlyContinue
-        Copy-Item "CallAirDrop/bin/Debug/net48/CallAirDrop.dll" -Destination "artifacts/CallAirDrop.dll" -ErrorAction SilentlyContinue
+        if (Test-Path "CallAirDrop/bin/Release/net48/CallAirDrop.dll") {
+          Copy-Item "CallAirDrop/bin/Release/net48/CallAirDrop.dll" -Destination "artifacts/CallAirDrop.dll"
+          Write-Host "Release DLL copied successfully"
+        } elseif (Test-Path "CallAirDrop/bin/Debug/net48/CallAirDrop.dll") {
+          Copy-Item "CallAirDrop/bin/Debug/net48/CallAirDrop.dll" -Destination "artifacts/CallAirDrop.dll"
+          Write-Host "Debug DLL copied successfully"
+        } else {
+          Write-Host "Warning: No DLL found in expected locations"
+          exit 1
+        }
 
     - name: Copy config files
       run: |
-        Copy-Item "CallAirDrop/CallAirDropItems.xml.example" -Destination "artifacts/CallAirDropItems.xml.example" -ErrorAction SilentlyContinue
-        Copy-Item "CallAirDrop/README.md" -Destination "artifacts/README.md" -ErrorAction SilentlyContinue
+        if (Test-Path "CallAirDrop/CallAirDropItems.xml.example") {
+          Copy-Item "CallAirDrop/CallAirDropItems.xml.example" -Destination "artifacts/CallAirDropItems.xml.example"
+        }
+        if (Test-Path "CallAirDrop/README.md") {
+          Copy-Item "CallAirDrop/README.md" -Destination "artifacts/README.md"
+        }
 
     - name: Upload artifacts
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: CallAirDrop-Plugin
         path: artifacts/

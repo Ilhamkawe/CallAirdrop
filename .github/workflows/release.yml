@@ -16,27 +16,26 @@ jobs:
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
-    - name: Setup .NET Framework
-      uses: microsoft/setup-dotnet@v3
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: '4.8'
+        dotnet-version: '8.0.x'
 
-    - name: Setup MSBuild
-      uses: microsoft/setup-msbuild@v1.1
-
-    - name: Download Assembly-CSharp.dll
+    - name: Create temporal directory
       run: |
         New-Item -ItemType Directory -Force -Path "CallAirDrop/temporal"
         Write-Host "Note: Assembly-CSharp.dll must be manually added to CallAirDrop/temporal/"
 
     - name: Restore NuGet packages
       run: dotnet restore CallAirDrop/CallAirDrop.csproj
+      continue-on-error: true
 
     - name: Build plugin (Release)
       run: |
-        msbuild CallAirDrop/CallAirDrop.csproj /p:Configuration=Release /p:Platform="Any CPU" /t:Build /m /p:Version=${{ github.event.release.tag_name || github.event.inputs.version }}
+        $version = "${{ github.event.release.tag_name || github.event.inputs.version }}"
+        dotnet build CallAirDrop/CallAirDrop.csproj --configuration Release --no-restore /p:Version=$version
 
     - name: Create release package
       run: |
@@ -44,27 +43,36 @@ jobs:
         $packageName = "CallAirDrop-v$version"
         New-Item -ItemType Directory -Force -Path "release/$packageName"
         
-        Copy-Item "CallAirDrop/bin/Release/net48/CallAirDrop.dll" -Destination "release/$packageName/CallAirDrop.dll"
-        Copy-Item "CallAirDrop/CallAirDropItems.xml.example" -Destination "release/$packageName/CallAirDropItems.xml.example"
-        Copy-Item "CallAirDrop/README.md" -Destination "release/$packageName/README.md"
-        Copy-Item "CallAirDrop/SETUP.md" -Destination "release/$packageName/SETUP.md"
+        if (Test-Path "CallAirDrop/bin/Release/net48/CallAirDrop.dll") {
+          Copy-Item "CallAirDrop/bin/Release/net48/CallAirDrop.dll" -Destination "release/$packageName/CallAirDrop.dll"
+        } else {
+          Write-Host "Error: DLL not found!"
+          exit 1
+        }
+        
+        if (Test-Path "CallAirDrop/CallAirDropItems.xml.example") {
+          Copy-Item "CallAirDrop/CallAirDropItems.xml.example" -Destination "release/$packageName/CallAirDropItems.xml.example"
+        }
+        if (Test-Path "CallAirDrop/README.md") {
+          Copy-Item "CallAirDrop/README.md" -Destination "release/$packageName/README.md"
+        }
+        if (Test-Path "CallAirDrop/SETUP.md") {
+          Copy-Item "CallAirDrop/SETUP.md" -Destination "release/$packageName/SETUP.md"
+        }
         
         # Create zip
         Compress-Archive -Path "release/$packageName/*" -DestinationPath "release/$packageName.zip" -Force
 
     - name: Upload release asset
       if: github.event_name == 'release'
-      uses: actions/upload-release-asset@v1
+      uses: softprops/action-gh-release@v1
+      with:
+        files: release/CallAirDrop-v${{ github.event.release.tag_name }}.zip
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ github.event.release.upload_url }}
-        asset_path: ./release/CallAirDrop-v${{ github.event.release.tag_name }}.zip
-        asset_name: CallAirDrop-v${{ github.event.release.tag_name }}.zip
-        asset_content_type: application/zip
 
     - name: Upload artifacts
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: Release-Package
         path: release/
