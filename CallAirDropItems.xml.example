@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CallAirDropConfiguration xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- 
+    Konfigurasi Item untuk Memanggil Airdrop
+    
+    ItemId: ID item yang bisa digunakan untuk memanggil airdrop (wajib)
+    ItemName: Nama item untuk display (opsional)
+    AirdropId: ID airdrop yang akan dipanggil (wajib)
+    AirdropSpeed: Kecepatan airdrop saat turun (opsional, default dari DefaultAirdropSpeed)
+    Enabled: Aktifkan item ini (default: true)
+  -->
+  <Items>
+    <!-- Contoh: Green Smoke (ID 263) memanggil airdrop ID 541 -->
+    <Item ItemId="263" ItemName="Green Smoke" AirdropId="541" AirdropSpeed="128" Enabled="true" />
+    
+    <!-- Contoh: Red Smoke (ID 264) memanggil airdrop ID 541 dengan speed lebih cepat -->
+    <Item ItemId="264" ItemName="Red Smoke" AirdropId="541" AirdropSpeed="150" Enabled="true" />
+    
+    <!-- Tambahkan item lain sesuai kebutuhan -->
+  </Items>
+  
+  <!-- Kecepatan default airdrop jika tidak ditentukan per item -->
+  <DefaultAirdropSpeed>128</DefaultAirdropSpeed>
+  
+  <!-- Warna pesan broadcast (yellow, green, red, blue, dll) -->
+  <MessageColor>yellow</MessageColor>
+  
+  <!-- Aktifkan broadcast message -->
+  <BroadcastEnabled>true</BroadcastEnabled>
+  
+  <!-- Pesan broadcast (gunakan {player} dan {item} sebagai placeholder) -->
+  <BroadcastMessage>[[b]]{player}[[/b]] memanggil airdrop dengan {item}!</BroadcastMessage>
+  
+  <!-- URL icon untuk broadcast (opsional, kosongkan jika tidak ingin icon) -->
+  <BroadcastIconUrl>https://i.imgur.com/kRIfsOg.png</BroadcastIconUrl>
+</CallAirDropConfiguration>
+

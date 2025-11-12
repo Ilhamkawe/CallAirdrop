@@ -1,0 +1,72 @@
+name: Release CallAirDrop Plugin
+
+on:
+  release:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number (e.g., 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Setup .NET Framework
+      uses: microsoft/setup-dotnet@v3
+      with:
+        dotnet-version: '4.8'
+
+    - name: Setup MSBuild
+      uses: microsoft/setup-msbuild@v1.1
+
+    - name: Download Assembly-CSharp.dll
+      run: |
+        New-Item -ItemType Directory -Force -Path "CallAirDrop/temporal"
+        Write-Host "Note: Assembly-CSharp.dll must be manually added to CallAirDrop/temporal/"
+
+    - name: Restore NuGet packages
+      run: dotnet restore CallAirDrop/CallAirDrop.csproj
+
+    - name: Build plugin (Release)
+      run: |
+        msbuild CallAirDrop/CallAirDrop.csproj /p:Configuration=Release /p:Platform="Any CPU" /t:Build /m /p:Version=${{ github.event.release.tag_name || github.event.inputs.version }}
+
+    - name: Create release package
+      run: |
+        $version = "${{ github.event.release.tag_name || github.event.inputs.version }}"
+        $packageName = "CallAirDrop-v$version"
+        New-Item -ItemType Directory -Force -Path "release/$packageName"
+        
+        Copy-Item "CallAirDrop/bin/Release/net48/CallAirDrop.dll" -Destination "release/$packageName/CallAirDrop.dll"
+        Copy-Item "CallAirDrop/CallAirDropItems.xml.example" -Destination "release/$packageName/CallAirDropItems.xml.example"
+        Copy-Item "CallAirDrop/README.md" -Destination "release/$packageName/README.md"
+        Copy-Item "CallAirDrop/SETUP.md" -Destination "release/$packageName/SETUP.md"
+        
+        # Create zip
+        Compress-Archive -Path "release/$packageName/*" -DestinationPath "release/$packageName.zip" -Force
+
+    - name: Upload release asset
+      if: github.event_name == 'release'
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ github.event.release.upload_url }}
+        asset_path: ./release/CallAirDrop-v${{ github.event.release.tag_name }}.zip
+        asset_name: CallAirDrop-v${{ github.event.release.tag_name }}.zip
+        asset_content_type: application/zip
+
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: Release-Package
+        path: release/
+        retention-days: 90
+
