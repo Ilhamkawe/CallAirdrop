@@ -20,20 +20,35 @@ jobs:
       with:
         dotnet-version: '8.0.x'
 
+    - name: List directory structure
+      run: |
+        Write-Host "Current directory:"
+        Get-Location
+        Write-Host "`nDirectory contents:"
+        Get-ChildItem -Recurse -Filter "*.csproj" | Select-Object FullName
+        Write-Host "`nRoot directory:"
+        Get-ChildItem | Select-Object Name
+
     - name: Create temporal directory
       run: |
-        New-Item -ItemType Directory -Force -Path "CallAirDrop/temporal"
-        Write-Host "Note: Assembly-CSharp.dll must be manually added to CallAirDrop/temporal/"
+        $projectPath = if (Test-Path "CallAirDrop/CallAirDrop.csproj") { "CallAirDrop" } else { "." }
+        New-Item -ItemType Directory -Force -Path "$projectPath/temporal"
+        Write-Host "Note: Assembly-CSharp.dll must be manually added to $projectPath/temporal/"
         Write-Host "You can download it from Unturned installation: Unturned_Data/Managed/Assembly-CSharp.dll"
         Write-Host "For CI/CD, you can skip this step if Assembly-CSharp.dll is not available"
 
     - name: Restore NuGet packages
-      run: dotnet restore CallAirDrop/CallAirDrop.csproj
+      run: |
+        $projectFile = if (Test-Path "CallAirDrop/CallAirDrop.csproj") { "CallAirDrop/CallAirDrop.csproj" } else { "CallAirDrop.csproj" }
+        Write-Host "Restoring: $projectFile"
+        dotnet restore $projectFile
       continue-on-error: true
 
     - name: Build plugin
       run: |
-        dotnet build CallAirDrop/CallAirDrop.csproj --configuration Release --no-restore
+        $projectFile = if (Test-Path "CallAirDrop/CallAirDrop.csproj") { "CallAirDrop/CallAirDrop.csproj" } else { "CallAirDrop.csproj" }
+        Write-Host "Building: $projectFile"
+        dotnet build $projectFile --configuration Release --no-restore
       continue-on-error: false
 
     - name: Create artifacts directory
@@ -42,24 +57,44 @@ jobs:
 
     - name: Copy DLL to artifacts
       run: |
-        if (Test-Path "CallAirDrop/bin/Release/net48/CallAirDrop.dll") {
-          Copy-Item "CallAirDrop/bin/Release/net48/CallAirDrop.dll" -Destination "artifacts/CallAirDrop.dll"
-          Write-Host "Release DLL copied successfully"
-        } elseif (Test-Path "CallAirDrop/bin/Debug/net48/CallAirDrop.dll") {
-          Copy-Item "CallAirDrop/bin/Debug/net48/CallAirDrop.dll" -Destination "artifacts/CallAirDrop.dll"
-          Write-Host "Debug DLL copied successfully"
-        } else {
+        $dllPaths = @(
+          "CallAirDrop/bin/Release/net48/CallAirDrop.dll",
+          "CallAirDrop/bin/Debug/net48/CallAirDrop.dll",
+          "bin/Release/net48/CallAirDrop.dll",
+          "bin/Debug/net48/CallAirDrop.dll"
+        )
+        
+        $found = $false
+        foreach ($path in $dllPaths) {
+          if (Test-Path $path) {
+            Copy-Item $path -Destination "artifacts/CallAirDrop.dll"
+            Write-Host "DLL copied successfully from: $path"
+            $found = $true
+            break
+          }
+        }
+        
+        if (-not $found) {
           Write-Host "Warning: No DLL found in expected locations"
+          Write-Host "Searched paths:"
+          $dllPaths | ForEach-Object { Write-Host "  - $_" }
           exit 1
         }
 
     - name: Copy config files
       run: |
-        if (Test-Path "CallAirDrop/CallAirDropItems.xml.example") {
-          Copy-Item "CallAirDrop/CallAirDropItems.xml.example" -Destination "artifacts/CallAirDropItems.xml.example"
-        }
-        if (Test-Path "CallAirDrop/README.md") {
-          Copy-Item "CallAirDrop/README.md" -Destination "artifacts/README.md"
+        $configPaths = @(
+          @{Source="CallAirDrop/CallAirDropItems.xml.example"; Dest="CallAirDropItems.xml.example"},
+          @{Source="CallAirDropItems.xml.example"; Dest="CallAirDropItems.xml.example"},
+          @{Source="CallAirDrop/README.md"; Dest="README.md"},
+          @{Source="README.md"; Dest="README.md"}
+        )
+        
+        foreach ($item in $configPaths) {
+          if (Test-Path $item.Source) {
+            Copy-Item $item.Source -Destination "artifacts/$($item.Dest)"
+            Write-Host "Copied: $($item.Source) -> $($item.Dest)"
+          }
         }
 
     - name: Upload artifacts
